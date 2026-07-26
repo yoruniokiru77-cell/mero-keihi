@@ -592,7 +592,7 @@ function calcMonth(m){
       pts=+(md.outsource[o.id]||0);
     }
     var amt=calcOutAmt(o,pts);
-    // abe式かつ紐づきタレントあり → タレント報酬と重複する分を控除（直接再計算）
+    // 57%かつ紐づきタレントあり → タレント報酬と重複する分を控除（直接再計算）
     if(o.formula==="abe"&&linked.length>0){
       var talAmt=0;
       linked.forEach(function(lt){
@@ -1204,11 +1204,11 @@ function renderGaichuu(){
     if(!groups[o.name]){groups[o.name]=[];groupOrder.push(o.name);}
     groups[o.name].push(o);
   });
-  // abe式グループ名（代理店ブロックに移動）
+  // 57%グループ名（代理店ブロックに移動）
   var abeGroupNames=groupOrder.filter(function(gName){
     return groups[gName].some(function(o){return o.formula==="abe";});
   });
-  // 代理店マスタからabe式外注と同名のものを除外（空白除去して比較）
+  // 代理店マスタから57%外注と同名のものを除外（空白除去して比較）
   var abeGroupNamesNorm=abeGroupNames.map(function(n){return n.replace(/\s/g,'');});
   var normalAgencies=(master.agencies||[]).filter(function(ag){return abeGroupNamesNorm.indexOf(ag.name.replace(/\s/g,''))<0;});
   var normalGroupOrder=groupOrder.filter(function(gName){return abeGroupNames.indexOf(gName)<0;});
@@ -1243,7 +1243,7 @@ function renderGaichuu(){
     h+='<div class="card"><div class="ch">🏢 代理店</div>';
     h+='<table class="t"><thead><tr><th>代理店</th><th class="tr" style="width:110px">pt</th><th class="tr" style="width:60px">報酬率</th><th class="tr" style="width:100px">金額</th><th style="width:36px"></th></tr></thead><tbody>';
     var dispAgTotal=0;
-    // abe式外注グループを代理店ブロックに表示
+    // 57%外注グループを代理店ブロックに表示
     abeGroupNames.forEach(function(gName){
       var items=groups[gName];
       var groupPts=0,groupTotal=0,abeId=null;
@@ -1266,7 +1266,7 @@ function renderGaichuu(){
       dispAgTotal+=groupTotal;
       h+='<tr><td class="fw">'+esc(gName)+'</td>'
         +'<td class="tr" style="color:var(--text2)">'+groupPts.toLocaleString()+'</td>'
-        +'<td class="tr" style="font-size:11px;color:var(--text3)">abe式</td>'
+        +'<td class="tr" style="font-size:11px;color:var(--text3)">57%</td>'
         +'<td class="tr fw">'+yen(groupTotal)+'</td>'
         +'<td style="white-space:nowrap;padding:4px 6px">'+(abeId?'<button class="btn be" onclick="openPaymentNotice(\''+abeId+'\')" style="background:#1a6fc4;color:#fff;border-radius:4px;padding:5px 10px;font-size:12px;opacity:1">🖨️ PDF</button>':'')+'</td></tr>';
       var totalLinked=itemRows.reduce(function(n,r){return n+r.linked.length;},0);
@@ -1318,7 +1318,7 @@ function renderGaichuu(){
   if(lk) return stabBar+'<div style="background:#fff3cd;color:#856404;border:1px solid #ffc107;border-radius:var(--r);padding:8px 14px;margin-bottom:12px;font-size:13px;text-align:center">🔒 ロック中 — 編集するには解除してください</div><div inert style="opacity:0.65">'+h+'</div>';
   return stabBar+h;
   }
-  // ===== 外注報酬ブロック（abe式を除く）=====
+  // ===== 外注報酬ブロック（57%を除く）=====
   if(currentOutTab!=="外注") return stabBar+h;
   h+='<div class="card"><div class="ch">🔗 外注報酬</div>';
   if(normalGroupOrder.length===0){
@@ -2179,7 +2179,7 @@ function addOutRow(o){
   if(!wrap)return;
   o=o||{};
   var isFixed=o.formula==="fixed";var isAbe=o.formula==="abe";
-  var fmLabel=isFixed?'金額':isAbe?'abe式':'pt%';
+  var fmLabel=isFixed?'金額':isAbe?'57%':'pt%';
   var fmBg=isFixed?'var(--bg3,var(--bg2))':isAbe?'var(--warn-bg,#fff3cd)':'var(--sky-bg,var(--bg2))';
   var div=document.createElement("div");
   div.className="out-row";
@@ -2198,9 +2198,9 @@ function removeOutRow(btn){btn.closest(".out-row").remove();}
 function toggleOutType(btn){
   var row=btn.closest(".out-row");
   var cur=btn.textContent;
-  var next=cur==="pt%"?"abe式":cur==="abe式"?"金額":"pt%";
+  var next=cur==="pt%"?"57%":cur==="57%"?"金額":"pt%";
   btn.textContent=next;
-  btn.style.background=next==="金額"?"var(--bg3,var(--bg2))":next==="abe式"?"var(--warn-bg,#fff3cd)":"var(--sky-bg,var(--bg2))";
+  btn.style.background=next==="金額"?"var(--bg3,var(--bg2))":next==="57%"?"var(--warn-bg,#fff3cd)":"var(--sky-bg,var(--bg2))";
   row.querySelector(".out-rate-field").style.display=next==="金額"?"none":"";
   row.querySelector(".out-fixed-field").style.display=next==="金額"?"":"none";
 }
@@ -2774,7 +2774,7 @@ function saveMasterModal(){
       var oid=nmEl?nmEl.dataset.oid:"";
       var typeBtn=row.querySelector("button");
       var isFixed=typeBtn&&typeBtn.textContent==="金額";
-      var isAbe=typeBtn&&typeBtn.textContent==="abe式";
+      var isAbe=typeBtn&&typeBtn.textContent==="57%";
       var fm=isFixed?"fixed":isAbe?"abe":"simple";
       var rt=parseFloat((row.querySelector(".out-rate-field")||{}).value)||0;
       var fx=parseFloat((row.querySelector(".out-fixed-field")||{}).value)||0;
