@@ -431,7 +431,7 @@ var master={platforms:[],talents:[],agencies:[],users:[],staff:[
   {id:"s2",name:"船田 真史",type:"fixed",amount:400000},
   {id:"s3",name:"小澤 海誠",type:"fixed",amount:550000},
   {id:"s4",name:"坂場 健",type:"fixed",amount:300000}
-],outsource:[],recurringExpenses:[],incomeCategories:[]};
+],outsource:[],recurringExpenses:[],incomeCategories:[],fanzaSkipIds:[]};
 var monthly={};
 var currentMonth=(function(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");})();
 var currentTab="収支";
@@ -1912,6 +1912,29 @@ function renderMasterTab(){
     +'</ol>'
     +'</div>';
 
+  // FANZAスキップID
+  h+='<div class="card"><div class="ch">🚫 FANZAスキップID</div>'
+    +'<div style="font-size:13px;color:var(--text2);margin-bottom:10px">代理店・業者アカウントなど、タレントとして登録しないFANZAキャラクターIDを登録します。ブックマークレット取込時に無視されます。</div>';
+  var skips=master.fanzaSkipIds||[];
+  if(skips.length===0){h+='<div class="empty">登録されていません</div>';}
+  else{
+    skips.forEach(function(sid){
+      var label=typeof sid==="object"?sid.label:"";
+      var cid=typeof sid==="object"?sid.id:sid;
+      h+='<div class="master-item">'
+        +'<div class="master-info"><div class="master-name">'+esc(String(cid))+'</div>'+(label?'<div class="master-sub">'+esc(label)+'</div>':'')+'</div>'
+        +'<div class="master-actions">'
+        +'<button class="btn bs" onclick="deleteFanzaSkip(\''+esc(String(cid))+'\')">削除</button>'
+        +'</div></div>';
+    });
+  }
+  h+='<div style="display:flex;gap:8px;margin-top:10px">'
+    +'<input id="fsk-id" type="text" inputmode="numeric" placeholder="キャラクターID（例: 642678）" class="ti" style="flex:1">'
+    +'<input id="fsk-label" type="text" placeholder="メモ（例: mero）" class="ti" style="flex:1">'
+    +'<button class="btn-plus" style="margin-top:0;padding:10px 14px" onclick="addFanzaSkip()">＋</button>'
+    +'</div>'
+    +'</div>';
+
   return h;
 }
 
@@ -2021,9 +2044,11 @@ function getBmCode(){
     +'if(!pid){msg.style.color=\'#c00\';msg.textContent=\'媒体を選択してください\';return;}'
     +'var md=JSON.parse(JSON.stringify(MY[mk]||{income:{},talent:{},staff:{},outsource:{},expenses:[]}));'
     +'if(!md.talent)md.talent={};'
-    +'var ok=0,sk=[],byName=0;'
+    +'var ok=0,sk=[],byName=0,knownSkip=0;'
     +'function normN(s){return (s||\'\').replace(/[\\s　]/g,\'\');}'
+    +'var skipIds=(MD.fanzaSkipIds||[]).map(function(x){return String(typeof x==="object"?x.id:x);});'
     +'pd.forEach(function(row){'
+    +'if(skipIds.indexOf(String(row.charId))>=0){knownSkip++;return;}'
     +'var t=(MD.talents||[]).find(function(x){return x.fanzaCharId&&String(x.fanzaCharId)===String(row.charId);});'
     +'if(!t){t=(MD.talents||[]).find(function(x){return x.realName&&normN(x.realName)===normN(row.name);});if(t)byName++;}'
     +'if(!t){sk.push(row.name+\'(\'+row.charId+\')\');return;}'
@@ -2031,7 +2056,6 @@ function getBmCode(){
     +'if(!md.talent[t.id][pid])md.talent[t.id][pid]={pts:0};'
     +'md.talent[t.id][pid].pts=row.pts;ok++;'
     +'});'
-    // Also save total pts to income
     +'if(ok>0){'
     +'var totalPts=0;'
     +'(MD.talents||[]).filter(function(t){return !t.retiredFrom||mk<t.retiredFrom;}).forEach(function(t){'
@@ -2040,6 +2064,7 @@ function getBmCode(){
     +'if(!md.income)md.income={};'
     +'md.income[pid]=totalPts;'
     +'}'
+    +'if(ok===0&&sk.length===0){msg.style.color=\'#888\';msg.textContent=\'取込対象なし（既知スキップ\'+knownSkip+\'件）\';return;}'
     +'if(ok===0){msg.style.color=\'#c00\';msg.textContent=\'マッチなし。タレントマスタの本名（漢字）がFANZA名と一致しているか確認してください。スキップ: \'+sk.join(\', \');return;}'
     +'var cp=Object.assign({},MY);cp[mk]=md;'
     +'msg.style.color=\'#666\';msg.textContent=\'保存中...\';'
@@ -2810,6 +2835,22 @@ function saveMasterModal(){
   scheduleSaveMaster();
   closeMasterModal();
   render();
+}
+function addFanzaSkip(){
+  var cid=(document.getElementById("fsk-id").value||"").trim();
+  var label=(document.getElementById("fsk-label").value||"").trim();
+  if(!cid){showToast("IDを入力してください");return;}
+  var list=master.fanzaSkipIds||[];
+  var exists=list.some(function(x){return String(typeof x==="object"?x.id:x)===cid;});
+  if(exists){showToast("すでに登録されています");return;}
+  list.push(label?{id:cid,label:label}:cid);
+  master.fanzaSkipIds=list;
+  scheduleSaveMaster();render();
+}
+function deleteFanzaSkip(cid){
+  if(!confirm(cid+" を削除しますか？"))return;
+  master.fanzaSkipIds=(master.fanzaSkipIds||[]).filter(function(x){return String(typeof x==="object"?x.id:x)!==cid;});
+  scheduleSaveMaster();render();
 }
 function deleteMasterGroup(gName){
   if(!confirm(gName+" の外注先をすべて削除しますか？"))return;
