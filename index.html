@@ -1964,8 +1964,8 @@ function getBmCode(){
     +'var out=[],seen={};'
     // Primary: find 2-col table (charId+name) and paired pt table, match by row index
     +'var tables=Array.from(document.querySelectorAll(\'table\'));'
-    +'var tId=tables.find(function(t){var r=t.querySelector(\'tr\');if(!r)return false;var c=r.querySelectorAll(\'td\');return c.length===2&&/^\\d{5,7}$/.test((c[0].textContent||\'\').trim());});'
-    +'var tPt=tables.find(function(t){var r=t.querySelector(\'tr\');if(!r)return false;var c=r.querySelectorAll(\'td\');return c.length>=5&&Array.from(c).some(function(x){return(x.textContent||\'\').indexOf(\'pt\')>=0;});});'
+    +'var tId=tables.find(function(t){var rows=t.querySelectorAll(\'tr\');if(rows.length<2)return false;var c=rows[0].querySelectorAll(\'td\');return c.length===2&&/^\\d{5,7}$/.test((c[0].textContent||\'\').trim());});'
+    +'var tPt=tId?tables.find(function(t){if(t===tId)return false;var rows=t.querySelectorAll(\'tr\');if(rows.length!==tId.querySelectorAll(\'tr\').length)return false;var c=rows[0].querySelectorAll(\'td\');return c.length>=3&&Array.from(c).some(function(x){return(x.textContent||\'\').indexOf(\'pt\')>=0;});}):null;'
     +'if(tId&&tPt){'
     +'var idRows=Array.from(tId.querySelectorAll(\'tr\'));'
     +'var ptRows=Array.from(tPt.querySelectorAll(\'tr\'));'
