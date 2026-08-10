@@ -616,8 +616,17 @@ function calcMonth(m){
   var kanpuE=expenses.filter(function(e){return e.kubun==="関プ";});
   var expTotal=mainE.reduce(function(s,e){return s+(+e.amount||0);},0);
   var kanpuTotal=kanpuE.reduce(function(s,e){return s+(+e.amount||0);},0);
-  var profit=incTotal-talTotal-stfTotal-outTotal-expTotal;
-  return{incTotal,incByP,fanzaTotal,otherIncTotal,noticeIncomeItems,talTotal,talByT,stfTotal,stfByS,outTotal,outByO,expTotal,kanpuTotal,expenses,mainE,kanpuE,profit,md};
+  // 代理店報酬（代理店マスタ × タレントpt）
+  var agencyTotal=0;
+  (master.agencies||[]).forEach(function(ag){
+    var agPts=0;
+    master.talents.filter(function(t){return t.agencyId===ag.id&&(!t.retiredFrom||m<t.retiredFrom);}).forEach(function(t){
+      (t.platforms||[]).forEach(function(pid){agPts+=+((((md.talent||{})[t.id]||{})[pid])||{}).pts||0;});
+    });
+    agencyTotal+=Math.round(agPts*(ag.rate||0)/100);
+  });
+  var profit=incTotal-talTotal-stfTotal-outTotal-agencyTotal-expTotal;
+  return{incTotal,incByP,fanzaTotal,otherIncTotal,noticeIncomeItems,talTotal,talByT,stfTotal,stfByS,outTotal,outByO,agencyTotal,expTotal,kanpuTotal,expenses,mainE,kanpuE,profit,md};
 }
 
 /* ===== レンダリング ===== */
@@ -742,7 +751,7 @@ function renderShuushi(){
   var c=calcMonth(currentMonth);
   var pc=c.profit>=0?"gr":"re";
   var expT=c.expTotal;
-  var supportTotal=c.talTotal+c.stfTotal+c.outTotal;
+  var supportTotal=c.talTotal+c.stfTotal+c.outTotal+c.agencyTotal;
   var totalOut=supportTotal+expT;
   var h="";
   // ヒーロー
@@ -815,7 +824,8 @@ function renderShuushi(){
   h+='<tr><td style="padding-left:16px;color:var(--text3);font-size:12px">（タレント報酬）</td><td class="tr" style="color:var(--text3);font-size:12px">'+yen(talGross)+'</td></tr>';
   if(dailyPayTotal>0) h+='<tr><td style="padding-left:24px;color:var(--text3);font-size:12px">（日払い控除）</td><td class="tr" style="color:var(--text3);font-size:12px">（'+yen(dailyPayTotal)+'）</td></tr>';
   h+='<tr><td style="padding-left:16px;color:var(--text3);font-size:12px">（スタッフ報酬）</td><td class="tr" style="color:var(--text3);font-size:12px">'+yen(c.stfTotal)+'</td></tr>';
-  h+='<tr><td style="padding-left:16px;color:var(--text3);font-size:12px">（代理店・外注）</td><td class="tr" style="color:var(--text3);font-size:12px">'+yen(c.outTotal)+'</td></tr>';
+  h+='<tr><td style="padding-left:16px;color:var(--text3);font-size:12px">（外注）</td><td class="tr" style="color:var(--text3);font-size:12px">'+yen(c.outTotal)+'</td></tr>';
+  h+='<tr><td style="padding-left:16px;color:var(--text3);font-size:12px">（代理店）</td><td class="tr" style="color:var(--text3);font-size:12px">'+yen(c.agencyTotal)+'</td></tr>';
   h+='<tr><td>経費合計</td><td class="tr fw">'+yen(expT)+'</td></tr>';
   h+='<tr class="trow"><td>支出合計</td><td class="tr">'+yen(totalOut)+'</td></tr>';
   h+='</tbody></table></div>';
