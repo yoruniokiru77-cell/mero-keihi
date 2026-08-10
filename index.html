@@ -1228,8 +1228,14 @@ function renderGaichuu(){
     master.talents.filter(function(t){return t.agencyId===ag.id&&(!t.retiredFrom||currentMonth<t.retiredFrom);}).forEach(function(t){(t.platforms||[]).forEach(function(pid){agPts+=+((((md.talent||{})[t.id]||{})[pid])||{}).pts||0;});});
     agTotal+=Math.round(agPts*(ag.rate||0)/100);
   });
+  // abe式グループ分をc.outTotalから除いた純粋な外注合計
+  var abeOutTotal=0;
+  abeGroupNames.forEach(function(gName){
+    groups[gName].forEach(function(o){if(c.outByO&&c.outByO[o.id])abeOutTotal+=c.outByO[o.id];});
+  });
+  var pureOutTotal=c.outTotal-abeOutTotal;
   // サブタブバー
-  var OUT_TABS=[{k:"タレント",lbl:"タレント報酬",amt:c.talTotal},{k:"外注",lbl:"外注報酬",amt:c.outTotal},{k:"スタッフ",lbl:"スタッフ報酬",amt:c.stfTotal},{k:"代理店",lbl:"代理店報酬",amt:agTotal}];
+  var OUT_TABS=[{k:"タレント",lbl:"タレント報酬",amt:c.talTotal},{k:"外注",lbl:"外注報酬",amt:pureOutTotal},{k:"スタッフ",lbl:"スタッフ報酬",amt:c.stfTotal},{k:"代理店",lbl:"代理店報酬",amt:agTotal}];
   var h='<div class="stab-bar">';
   OUT_TABS.forEach(function(t){h+='<button class="stab'+(currentOutTab===t.k?" on":"")+'" onclick="switchOutTab(\''+t.k+'\')">'+t.lbl+'<span class="stab-amt">'+yen(t.amt)+'</span></button>';});
   h+='</div>';
