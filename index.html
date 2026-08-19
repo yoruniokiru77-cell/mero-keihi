@@ -549,7 +549,10 @@ function calcMonth(m){
       }
     });
   });
-  // タレント報酬
+  // abe式外注IDセット（タレント紐づき判定用）
+  var abeOutIds={};
+  master.outsource.forEach(function(o){if(o.formula==="abe")abeOutIds[o.id]=true;});
+  // タレント報酬（本部タレントのみ：agencyId・abe紐づきを除く）
   var talTotal=0,talByT={};
   master.talents.forEach(function(t){
     var tamt=0;
@@ -558,11 +561,12 @@ function calcMonth(m){
       if(!p)return;
       var entry=((md.talent[t.id]||{})[pid])||{pts:0};
       var pts=+(entry.pts||0);
-      var daily=getDailyTotal(entry);
       var rate=(t.rates&&t.rates[pid]!=null)?t.rates[pid]:p.rate;
       tamt+=Math.round(pts*rate/100);
     });
-    talByT[t.id]=tamt;talTotal+=tamt;
+    talByT[t.id]=tamt;
+    // 代理店・abe紐づきは二重計上になるためtalTotalに加算しない
+    if(!t.agencyId&&!(t.outsourceId&&abeOutIds[t.outsourceId]))talTotal+=tamt;
   });
   // スタッフ報酬（2026-05以降のみ）
   var stfTotal=0,stfByS={};
@@ -592,38 +596,26 @@ function calcMonth(m){
       pts=+(md.outsource[o.id]||0);
     }
     var amt=calcOutAmt(o,pts);
-    // 57%かつ紐づきタレントあり → タレント報酬と重複する分を控除（直接再計算）
-    if(o.formula==="abe"&&linked.length>0){
-      var talAmt=0;
-      linked.forEach(function(lt){
-        (lt.platforms||[]).forEach(function(pid){
-          var lp=master.platforms.find(function(x){return x.id===pid;});
-          if(!lp)return;
-          var lentry=((md.talent[lt.id]||{})[pid])||{pts:0};
-          var lpts=+(lentry.pts||0);
-          var ldaily=getDailyTotal(lentry);
-          var lrate=(lt.rates&&lt.rates[pid]!=null)?lt.rates[pid]:lp.rate;
-          talAmt+=Math.round(lpts*lrate/100)-ldaily;
-        });
-      });
-      amt=Math.max(0,amt-talAmt);
+    // abe式はgross（タレント控除なし）で代理店報酬として計上するためoutTotalには含めない
+    if(o.formula==="abe"){
+      outByO[o.id]=amt; // 表示用に保持
+    }else{
+      outByO[o.id]=amt;outTotal+=amt;
     }
-    outByO[o.id]=amt;
-    if(o.formula==="abe") outByO[o.id+"__abe"]=amt; // abe分を識別
-    outTotal+=amt;
   });
-  // abe式外注をoutTotalから分離し代理店合計に統合
-  var abeTotal=0;
-  Object.keys(outByO).forEach(function(k){if(k.indexOf("__abe")>=0)abeTotal+=outByO[k];});
-  var pureOutTotal=outTotal-abeTotal;
-  // 代理店報酬 = abe式外注（net）+ 代理店マスタ
-  var agencyTotal=abeTotal;
+  var pureOutTotal=outTotal; // abe以外のみ
+  // 代理店報酬 = abe gross + 代理店マスタ手数料
+  var agencyTotal=0,agencyByO={};
+  master.outsource.filter(function(o){return o.formula==="abe"&&(!o.startFrom||m>=o.startFrom);}).forEach(function(o){
+    agencyTotal+=(outByO[o.id]||0);agencyByO[o.id]=(outByO[o.id]||0);
+  });
   (master.agencies||[]).forEach(function(ag){
     var agPts=0;
     master.talents.filter(function(t){return t.agencyId===ag.id&&(!t.retiredFrom||m<t.retiredFrom);}).forEach(function(t){
       (t.platforms||[]).forEach(function(pid){agPts+=+((((md.talent||{})[t.id]||{})[pid])||{}).pts||0;});
     });
-    agencyTotal+=Math.round(agPts*(ag.rate||0)/100);
+    var fee=Math.round(agPts*(ag.rate||0)/100);
+    agencyTotal+=fee;agencyByO[ag.id]=fee;
   });
   // 経費（関プは利益計算から除外）
   var expenses=md.expenses||[];
@@ -632,7 +624,7 @@ function calcMonth(m){
   var expTotal=mainE.reduce(function(s,e){return s+(+e.amount||0);},0);
   var kanpuTotal=kanpuE.reduce(function(s,e){return s+(+e.amount||0);},0);
   var profit=incTotal-talTotal-stfTotal-pureOutTotal-agencyTotal-expTotal;
-  return{incTotal,incByP,fanzaTotal,otherIncTotal,noticeIncomeItems,talTotal,talByT,stfTotal,stfByS,outTotal:pureOutTotal,outByO,agencyTotal,expTotal,kanpuTotal,expenses,mainE,kanpuE,profit,md};
+  return{incTotal,incByP,fanzaTotal,otherIncTotal,noticeIncomeItems,talTotal,talByT,stfTotal,stfByS,outTotal:pureOutTotal,outByO,agencyTotal,agencyByO,expTotal,kanpuTotal,expenses,mainE,kanpuE,profit,md};
 }
 
 /* ===== レンダリング ===== */
@@ -804,20 +796,11 @@ function renderShuushi(){
     h+='</tbody></table>';
   }
   h+='</div>';
-  // タレント報酬の表示用gross計算
-  var md2=getMonth(currentMonth);
-  var talGross=0;
-  master.talents.forEach(function(t){
-    (t.platforms||[]).forEach(function(pid){
-      var p=master.platforms.find(function(x){return x.id===pid;});if(!p)return;
-      var entry=((md2.talent[t.id]||{})[pid])||{pts:0};
-      var rate=(t.rates&&t.rates[pid]!=null)?t.rates[pid]:p.rate;
-      talGross+=Math.round(+(entry.pts||0)*rate/100);
-    });
-  });
+  // タレント報酬は本部タレントのみ（c.talTotal）
+  var talGross=c.talTotal;
   var dailyPayTotal=0;
   var md2data=getMonth(currentMonth);
-  master.talents.forEach(function(t){
+  master.talents.filter(function(t){var o=t.outsourceId&&master.outsource.find(function(x){return x.id===t.outsourceId;});return !t.agencyId&&!(o&&o.formula==="abe");}).forEach(function(t){
     (t.platforms||[]).forEach(function(pid){
       var entry=((md2data.talent||{})[t.id]||{})[pid]||{};
       dailyPayTotal+=getDailyTotal(entry);
@@ -1268,16 +1251,10 @@ function renderGaichuu(){
         var linked=master.talents.filter(function(t){return t.outsourceId===o.id;});
         var pts=0;
         linked.forEach(function(t){(t.platforms||[]).forEach(function(pid){var entry=((md.talent||{})[t.id]||{})[pid]||{};pts+=+(entry.pts||0);});});
-        var amt=calcOutAmt(o,pts);
-        var dispAmt=amt;
-        if(linked.length>0){
-          var talAmt2=0;
-          linked.forEach(function(lt){(lt.platforms||[]).forEach(function(pid){var lp=master.platforms.find(function(x){return x.id===pid;});if(!lp)return;var lentry=((md.talent||{})[lt.id]||{})[pid]||{};var lpts=+(lentry.pts||0);var ldaily=getDailyTotal(lentry);var lrate=(lt.rates&&lt.rates[pid]!=null)?lt.rates[pid]:lp.rate;talAmt2+=Math.round(lpts*lrate/100)-ldaily;});});
-          dispAmt=Math.max(0,amt-talAmt2);
-        }
+        var amt=calcOutAmt(o,pts); // gross（タレント控除なし）
         if(!abeId)abeId=o.id;
-        groupPts+=pts;groupTotal+=dispAmt;
-        itemRows.push({o:o,pts:pts,dispAmt:dispAmt,linked:linked});
+        groupPts+=pts;groupTotal+=amt;
+        itemRows.push({o:o,pts:pts,dispAmt:amt,linked:linked});
       });
       dispAgTotal+=groupTotal;
       h+='<tr><td class="fw">'+esc(gName)+'</td>'
@@ -1298,7 +1275,6 @@ function renderGaichuu(){
             linkedTotal+=tamt;
             h+='<tr style="background:var(--bg2)"><td style="padding-left:24px;font-size:13px">└ '+(t.realName?esc(t.realName)+' ('+esc(t.name)+')':esc(t.name))+'</td><td class="tr" style="font-size:13px;color:var(--text2)">'+tpts.toLocaleString()+'pt</td><td class="tr" style="font-size:12px;color:var(--text2)">報酬</td><td class="tr fw" style="color:var(--text2)">'+yen(tamt)+'</td><td></td></tr>';
           });
-          if(r.linked.length>0){h+='<tr style="background:var(--bg2)"><td style="padding-left:12px;font-size:13px;font-weight:600;color:var(--text2)" colspan="3">外注報酬合計</td><td class="tr fw" style="color:var(--text2)">'+yen(r.dispAmt+linkedTotal)+'</td><td></td></tr>';}
         });
         h+='</table></td></tr>';
       }
