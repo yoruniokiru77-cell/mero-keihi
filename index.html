@@ -484,6 +484,7 @@ function changeMonth(dir){
 }
 
 /* ===== データ取得・保存 ===== */
+var monthlyLoadedAt=0;
 async function dbLoad(){
   setSync("busy","読み込み中...");
   try{
@@ -495,7 +496,7 @@ async function dbLoad(){
     if(!r1.ok||!r2.ok) throw new Error("HTTP error");
     var [j1,j2]=await Promise.all([r1.json(),r2.json()]);
     if(j1.length&&j1[0].data&&Object.keys(j1[0].data).length) master=j1[0].data;
-    if(j2.length&&j2[0].data) monthly=j2[0].data;
+    if(j2.length&&j2[0].data){monthly=j2[0].data;monthlyLoadedAt=monthly._savedAt||0;}
     setSync("ok","同期済み");
   }catch(e){setSync("err",e.name==="AbortError"?"タイムアウト":"接続エラー");}
 }
@@ -514,8 +515,19 @@ function scheduleSaveMonthly(){
   clearTimeout(saveMonTimer);setSync("busy","保存中...");
   saveMonTimer=setTimeout(async function(){
     try{
+      // 楽観的ロック: 保存前にSupabaseの_savedAtを確認
+      var chk=await fetch(SB_URL+"/rest/v1/monthly_v2?id=eq.main&select=data",{headers:sbh()});
+      var cj=await chk.json();
+      var remoteSavedAt=(cj[0]&&cj[0].data&&cj[0].data._savedAt)||0;
+      if(remoteSavedAt!==monthlyLoadedAt){
+        setSync("err","競合検出");
+        showToast("⚠️ 他のユーザーが先に保存しました。ページをリロードして再入力してください。");
+        return;
+      }
+      monthly._savedAt=Date.now();
       var r=await fetch(SB_URL+"/rest/v1/monthly_v2",{method:"POST",headers:Object.assign({},sbh(),{"Prefer":"resolution=merge-duplicates,return=minimal"}),body:JSON.stringify({id:"main",data:monthly})});
       if(!r.ok) throw new Error("HTTP "+r.status);
+      monthlyLoadedAt=monthly._savedAt;
       setSync("ok","同期済み");
     }catch(e){setSync("err","保存失敗");setTimeout(scheduleSaveMonthly,4000);}
   },800);
