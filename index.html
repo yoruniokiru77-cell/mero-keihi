@@ -681,7 +681,7 @@ function renderNyuukin(){
         var pts=md.income[p.id]||"";
         var recs=incRecs[p.id]||[];
         var recBtn='<button onclick="openIncRecPanel(\''+p.id+'\')" style="background:'+(recs.length?'#1a6fc4':'var(--bg2)')+';color:'+(recs.length?'#fff':'var(--text3)')+';border:1px solid '+(recs.length?'#1a6fc4':'var(--border2)')+';border-radius:4px;padding:4px 8px;font-size:12px;cursor:pointer">📎'+(recs.length?' '+recs.length+'件':'')+'</button>';
-        var pLabel=p.formula==="uriage"?'<span style="font-size:11px;color:var(--text2)">売上式</span>':p.rate+'%';
+        var pLabel=p.formula==="custom"?'自由式':p.formula==="uriage"?'<span style="font-size:11px;color:var(--text2)">売上式</span>':p.rate+'%';
         h+='<tr><td class="fw">'+esc(p.name)+'</td>';
         if(lk){
           h+='<td class="tr" style="font-size:14px;font-weight:600;color:var(--text)">'+(pts||'—')+'</td>';
@@ -791,7 +791,7 @@ function renderShuushi(){
       var recBtn='<button onclick="openIncRecPanel(\''+p.id+'\')" style="background:'+(recs.length?'#1a6fc4':'var(--bg2)')+';color:'+(recs.length?'#fff':'var(--text3)')+';border:1px solid '+(recs.length?'#1a6fc4':'var(--border2)')+';border-radius:4px;padding:4px 8px;font-size:12px;cursor:pointer">📎'+(recs.length?' '+recs.length+'件':'')+'</button>';
       h+='<tr><td class="fw">'+esc(p.name)+'</td>';
       h+='<td class="tr" style="font-size:14px;font-weight:600;color:var(--text);text-align:right;padding:5px 8px">'+(pts||'—')+'</td>';
-      var pLabel=p.formula==="uriage"?'<span style="font-size:11px;color:var(--text2)">売上式</span>':p.rate+'%';
+      var pLabel=p.formula==="custom"?'自由式':p.formula==="uriage"?'<span style="font-size:11px;color:var(--text2)">売上式</span>':p.rate+'%';
       h+='<td class="tr">'+pLabel+'</td>';
       h+='<td class="tr fw" style="color:var(--blue)" id="inc-amt-'+p.id+'">'+yen(c.incByP[p.id]||0)+'</td>';
       h+='<td style="padding:4px 6px">'+recBtn+'</td></tr>';
@@ -1781,10 +1781,10 @@ function renderMasterTab(){
   if(master.platforms.length===0){h+='<div class="empty">まだ登録されていません</div>';}
   else{
     master.platforms.forEach(function(p){
-      var psub=p.formula==="uriage"?'売上計算式（×0.57÷1.05×1.1）':'報酬率 '+p.rate+'%';
+      var psub=p.formula==="custom"?'計算式：'+esc(p.expression):p.formula==="uriage"?'売上計算式（×0.57÷1.05×1.1）':'報酬率 '+p.rate+'%';
       h+='<div class="master-item">'
         +'<div class="master-info"><div class="master-name">'+esc(p.name)+'</div><div class="master-sub">'+psub+'</div></div>'
-        +'<span class="badge-pct">'+(p.formula==="uriage"?'売上式':p.rate+'%')+'</span>'
+        +'<span class="badge-pct">'+(p.formula==="custom"?'自由式':p.formula==="uriage"?'売上式':p.rate+'%')+'</span>'
         +'<div class="master-actions">'
         +'<button class="btn bd" onclick="openMasterModal(\'platform\',\''+p.id+'\')">編集</button>'
         +'<button class="btn bs" onclick="deleteMaster(\'platform\',\''+p.id+'\')">削除</button>'
@@ -2092,9 +2092,11 @@ function openMasterModal(type,id){
       +'<div class="mrow"><label>計算タイプ</label>'
       +'<select id="mm-formula" onchange="updateIncModal()">'
       +'<option value="simple"'+(pFormula==="simple"?" selected":"")+'>シンプル（ポイント × 率%）</option>'
+      +'<option value="custom"'+(pFormula==="custom"?" selected":"")+'>自由入力（計算式を指定）</option>'
       +'<option value="uriage"'+(pFormula==="uriage"?" selected":"")+'>売上計算式（pt × 0.57÷1.05×1.1）</option>'
       +'</select></div>'
-      +'<div class="mrow" id="mm-rate-wrap"><label>報酬率（%）</label><input type="number" id="mm-rate" value="'+(p&&p.rate!=null?p.rate:"")+'"></div>'
+      +'<div class="mrow" id="mm-expression-wrap"><label for="mm-expression">計算式</label><input type="text" id="mm-expression" value="'+esc(p&&p.expression||'')+'" placeholder="pt * 0.57 / 1.05 * 1.1" oninput="updateIncModal()"><div style="font-size:12px;color:var(--text2);margin-top:6px">pt＝ポイント、rate＝報酬率（%）。四則演算と括弧が使えます（例：pt * rate / 100）。円未満は四捨五入します。</div></div>'
+      +'<div class="mrow" id="mm-rate-wrap"><label>報酬率（%）</label><input type="number" id="mm-rate" oninput="updateIncModal()" value="'+(p&&p.rate!=null?p.rate:"")+'"></div>'
       +'<div id="mm-inc-preview" style="font-size:12px;color:var(--text2);background:var(--bg2);padding:8px 10px;border-radius:var(--r);margin-top:4px">'
       +(pFormula==="uriage"?'計算例：10,000pt → ¥'+Math.round(10000*0.57/1.05*1.1).toLocaleString():'計算例：10,000pt × '+(p&&p.rate?p.rate:"?")+' % = ¥'+Math.round(10000*(p&&p.rate||0)/100).toLocaleString())
       +'</div>';
@@ -2185,6 +2187,7 @@ function openMasterModal(type,id){
       +'<div class="mrow"><label>外注料率 (%)</label><input type="number" id="mm-agency-rate" value="'+(a&&a.rate!=null?a.rate:"")+'" placeholder="例: 20" style="width:80px"><span style="font-size:12px;color:var(--text3);margin-left:8px">+ タレント30% = 合算でPDF表示</span></div>';
   }
   document.getElementById("masterModalBody").innerHTML=body;
+  if(type==="platform")updateIncModal();
   document.getElementById("masterOverlay").classList.add("show");
   if(type==="outsource"){
     if(id){
@@ -2710,7 +2713,30 @@ function calcOutAmt(o,pts){
   if(o.formula==="abe") return Math.round(pts*0.57/1.05*1.1*0.98);
   return Math.round(pts*o.rate/100);
 }
+// Parse arithmetic only; never execute a user expression as JavaScript.
+function evaluatePlatformExpression(expression,pt,rate){
+  var source=String(expression||'').replace(/×/g,'*').replace(/÷/g,'/').replace(/−/g,'-').trim();
+  if(!source)throw new Error('計算式を入力してください');
+  if(source.length>300)throw new Error('計算式は300文字以内で入力してください');
+  var tokens=source.match(/(?:\d+(?:\.\d*)?|\.\d+)|[A-Za-z_]+|[^\s]/g)||[],i=0;
+  function atom(){
+    var t=tokens[i++];
+    if(t==='+'||t==='-')return (t==='-'?-1:1)*atom();
+    if(t==='('){var v=sum();if(tokens[i++]!==')')throw new Error('括弧を確認してください');return v;}
+    if(t==='pt')return pt;
+    if(t==='rate')return rate;
+    if(t&&/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(t))return Number(t);
+    throw new Error('数値、pt、rate、+ - * /、括弧を使用してください');
+  }
+  function product(){var v=atom();while(tokens[i]==='*'||tokens[i]==='/'){var op=tokens[i++],n=atom();if(op==='/'&&n===0)throw new Error('0では割れません');v=op==='*'?v*n:v/n;}return v;}
+  function sum(){var v=product();while(tokens[i]==='+'||tokens[i]==='-'){var op=tokens[i++],n=product();v=op==='+'?v+n:v-n;}return v;}
+  var value=sum();
+  if(i!==tokens.length)throw new Error('計算式の記号や括弧を確認してください');
+  if(!Number.isFinite(value)||Math.abs(value)>Number.MAX_SAFE_INTEGER)throw new Error('計算結果が大きすぎます');
+  return Math.round(value);
+}
 function calcIncAmt(p,pts){
+  if(p.formula==="custom")return evaluatePlatformExpression(p.expression,pts,p.rate||0);
   if(p.formula==="uriage") return Math.round(pts*0.57/1.05*1.1);
   return Math.round(pts*(p.rate||0)/100);
 }
@@ -2719,10 +2745,14 @@ function updateIncModal(){
   var r=parseFloat((document.getElementById("mm-rate")||{}).value)||0;
   var wrap=document.getElementById("mm-rate-wrap");
   if(wrap) wrap.style.display=f==="uriage"?"none":"block";
+  var exprWrap=document.getElementById("mm-expression-wrap");
+  if(exprWrap)exprWrap.style.display=f==="custom"?"block":"none";
   var prev=document.getElementById("mm-inc-preview");
   if(prev){
-    if(f==="uriage") prev.textContent="計算例：10,000pt → ¥"+Math.round(10000*0.57/1.05*1.1).toLocaleString();
-    else prev.textContent="計算例：10,000pt × "+r+"% = ¥"+Math.round(10000*r/100).toLocaleString();
+    try{
+      var amount=calcIncAmt({formula:f,rate:r,expression:(document.getElementById('mm-expression')||{}).value},10000);
+      prev.textContent="計算例：10,000pt → "+yen(amount);prev.style.color='var(--text2)';
+    }catch(e){prev.textContent=e.message;prev.style.color='var(--red)';}
   }
 }
 function closeMasterModal(){document.getElementById("masterOverlay").classList.remove("show");}
@@ -2734,10 +2764,15 @@ function saveMasterModal(){
   if(type==="platform"){
     var rate=parseFloat((document.getElementById("mm-rate")||{}).value)||0;
     var pformula=(document.getElementById("mm-formula")||{}).value||"simple";
+    var expression=(document.getElementById("mm-expression")||{}).value||"";
+    if(pformula==="custom"){
+      try{[0,1,10000].forEach(function(pt){evaluatePlatformExpression(expression,pt,rate);});}
+      catch(e){alert(e.message);return;}
+    }
     if(id){
-      master.platforms=master.platforms.map(function(p){return p.id===id?Object.assign({},p,{name:name,rate:rate,formula:pformula}):p;});
+      master.platforms=master.platforms.map(function(p){return p.id===id?Object.assign({},p,{name:name,rate:rate,formula:pformula,expression:expression}):p;});
     }else{
-      master.platforms=master.platforms.concat([{id:uid(),name:name,rate:rate,formula:pformula}]);
+      master.platforms=master.platforms.concat([{id:uid(),name:name,rate:rate,formula:pformula,expression:expression}]);
     }
   }else if(type==="talent"){
     var platforms=Array.from(document.querySelectorAll("#mm-platforms button")).filter(function(b){return b.style.background==='var(--blue)';}).map(function(b){return b.dataset.pid;});
